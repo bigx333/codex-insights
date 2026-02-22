@@ -45,6 +45,11 @@ CODEX_INSIGHTS_MODEL=gpt-4.1-mini pnpm insights
 
 The report will be generated at `~/.codex/usage-data/report.html`. Open it in a browser.
 
+### Auth behavior
+
+- Full runs (`pnpm insights`) preflight `codex login status` and fail fast if Codex CLI is not logged in.
+- Dry runs (`pnpm insights --dry-run`) skip auth checks and never call the LLM.
+
 ## Options
 
 | Flag | Description |

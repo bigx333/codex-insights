@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import { unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,9 +15,9 @@ async function codexExec(prompt: string, model = DEFAULT_MODEL): Promise<string>
   const outFile = join(tmpdir(), `codex-insights-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
 
   try {
-    await execFileAsync("codex", [
+    // Pass prompt via stdin to avoid command line length limits
+    const child = execFileAsync("codex", [
       "exec",
-      prompt,
       "-m", model,
       "-o", outFile,
       "--skip-git-repo-check",
@@ -27,6 +27,14 @@ async function codexExec(prompt: string, model = DEFAULT_MODEL): Promise<string>
       maxBuffer: 10 * 1024 * 1024,
       env: { ...process.env },
     });
+
+    // Write prompt to stdin
+    if (child.child.stdin) {
+      child.child.stdin.write(prompt);
+      child.child.stdin.end();
+    }
+
+    await child;
 
     const { readFileSync } = await import("node:fs");
     return readFileSync(outFile, "utf-8").trim();

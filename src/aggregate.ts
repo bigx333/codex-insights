@@ -1,6 +1,8 @@
 import type { ParsedSession, SessionFacets, AggregatedData } from "./types.js";
 
-function mergeCountMaps(target: Record<string, number>, source: Record<string, number>): void {
+function mergeCountMaps(target: Record<string, number>, source: Record<string, number> | undefined | null): void {
+  // safeguard to prevent breaking
+  if (!source) return;
   for (const [key, val] of Object.entries(source)) {
     if (typeof val === "number" && val > 0) {
       target[key] = (target[key] || 0) + val;

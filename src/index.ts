@@ -1,4 +1,6 @@
 #!/usr/bin/env npx tsx
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { scanSessionFiles } from "./scanner.js";
 import { parseSession } from "./parser.js";
 import { extractAllFacets } from "./facets.js";
@@ -7,6 +9,7 @@ import { runAnalysis } from "./analysis.js";
 import { generateReport } from "./report.js";
 import type { ParsedSession } from "./types.js";
 
+const execFileAsync = promisify(execFile);
 const MIN_USER_MESSAGES = 3;
 const MIN_DURATION_MINUTES = 10;
 
@@ -20,6 +23,36 @@ function parseArgs() {
     })(),
     help: args.includes("--help") || args.includes("-h"),
   };
+}
+
+async function ensureCodexAuthenticated(): Promise<void> {
+  try {
+    await execFileAsync("codex", ["login", "status"], {
+      timeout: 15_000,
+      maxBuffer: 1024 * 1024,
+      env: { ...process.env },
+    });
+  } catch (err) {
+    const error = err as NodeJS.ErrnoException & {
+      code?: string | number;
+      stdout?: string;
+      stderr?: string;
+    };
+    const output = `${error.stdout || ""}\n${error.stderr || ""}`.trim();
+
+    if (error.code === "ENOENT") {
+      throw new Error("Codex CLI is not installed or not found in PATH.");
+    }
+
+    const exitCode = typeof error.code === "number" ? error.code : undefined;
+    if (exitCode === 1 || /not logged in/i.test(output)) {
+      throw new Error(
+          "Codex CLI is not logged in. Run `codex login` (or `codex login --with-api-key`) and try again, or use --dry-run."
+      );
+    }
+
+    throw new Error(`Failed to verify Codex login status.${output ? `\n${output}` : ""}`);
+  }
 }
 
 async function main() {
@@ -41,10 +74,10 @@ Options:
 
   console.log("⚡ Codex CLI Insights Generator\n");
 
-  if (!opts.dryRun && !process.env.OPENAI_API_KEY) {
-    console.error("❌ OPENAI_API_KEY environment variable is required");
-    console.error("   Set it or use --dry-run to test parsing only");
-    process.exit(1);
+  if (!opts.dryRun) {
+    console.log("🔐 Checking Codex CLI auth...");
+    await ensureCodexAuthenticated();
+    console.log("   Auth OK\n");
   }
 
   // Step 1: Scan for session files
@@ -74,7 +107,7 @@ Options:
 
   // Step 3: Filter sessions
   let filtered = sessions.filter(
-    (s) => s.userMessageCount >= MIN_USER_MESSAGES && s.durationMinutes >= MIN_DURATION_MINUTES
+      (s) => s.userMessageCount >= MIN_USER_MESSAGES && s.durationMinutes >= MIN_DURATION_MINUTES
   );
 
   // Sort by start time descending for --limit (most recent first)
@@ -86,7 +119,7 @@ Options:
   }
 
   console.log(
-    `🔍 Filtered: ${filtered.length} sessions qualify (≥${MIN_USER_MESSAGES} user msgs, ≥${MIN_DURATION_MINUTES} min)\n`
+      `🔍 Filtered: ${filtered.length} sessions qualify (≥${MIN_USER_MESSAGES} user msgs, ≥${MIN_DURATION_MINUTES} min)\n`
   );
 
   if (filtered.length === 0) {
@@ -100,7 +133,7 @@ Options:
     for (const s of filtered.slice(0, 20)) {
       const date = new Date(s.startTime).toISOString().split("T")[0];
       console.log(
-        `  ${date} | ${s.projectName.padEnd(22)} | ${s.model.padEnd(14)} | ${String(s.userMessageCount).padStart(3)} usr | ${s.durationMinutes.toFixed(0).padStart(4)} min | ${String(s.toolCallCount).padStart(4)} tools`
+          `  ${date} | ${s.projectName.padEnd(22)} | ${s.model.padEnd(14)} | ${String(s.userMessageCount).padStart(3)} usr | ${s.durationMinutes.toFixed(0).padStart(4)} min | ${String(s.toolCallCount).padStart(4)} tools`
       );
     }
 

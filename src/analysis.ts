@@ -1,7 +1,7 @@
 import type { AggregatedData, AnalysisResults } from "./types.js";
 import { llmJsonCall } from "./llm.js";
 
-const ANALYSIS_MODEL = "gpt-4.1-mini";
+const ANALYSIS_MODEL = process.env.CODEX_INSIGHTS_MODEL || "gpt-4.1-mini"; // "gpt-4.1-mini" is not supported when using Codex with a ChatGPT account
 
 interface AnalysisPrompt {
   key: keyof AnalysisResults;
